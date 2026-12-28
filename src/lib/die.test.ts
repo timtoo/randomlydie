@@ -44,6 +44,15 @@ const test_dice: { [key: string]: [Die, string, string?] } = {
   ],
   'd6>-10x': [new Die(-10, 6, 1, 0, 1, 1, true, false), '1d6>-10x', 'd>-10x'],
   'd2/2': [new Die(1, 2, 1, 0, 0.5, 1, false, false, '/'), `1d2${DIVIDE_CHARS[0]}2`],
+  '{4,3}5d6': [
+    new Die(1, 6, 5, 0, 1, 1, false, false, '+', [4, 3]),
+    '{4,3}5d6',
+  ],
+  '{6}d20': [new Die(1, 20, 1, 0, 1, 1, false, false, '+', [6]), '{6}1d20'],
+  '{1,2,3}2x(3d6z)': [
+    new Die(0, 6, 3, 0, 1, 2, false, true, '+', [1, 2, 3]),
+    '{1,2,3}2x(3d6)z',
+  ],
 };
 
 expect.extend({
@@ -138,6 +147,46 @@ test('rolling produces result data', () => {
   expect(d.results.length).toEqual(3);
   expect(d.results[2].length).toEqual(3); // total and two die rolls for last repeat
   expect(d.results[0][0]).not.toEqual(d.result); // since ?1 repeat, first element is not result
+});
+
+test('locked values are kept on roll', () => {
+  const d = new Die('{4,3}5d6');
+  expect(d.lockedValues).toEqual([4, 3]);
+  expect(new Die().lockedValues).toEqual([]); // empty by default
+
+  d.roll();
+  expect(d.results.length).toEqual(1);
+  expect(d.results[0].length).toEqual(6); // total and five die rolls
+  expect(d.getThrow()).toEqual([4, 3, ...d.getThrow().slice(2)]);
+  expect(d.getThrow()[0]).toEqual(4);
+  expect(d.getThrow()[1]).toEqual(3);
+  // remaining dice are random 1-6
+  for (const v of d.getThrow().slice(2)) {
+    expect(v).toBeGreaterThanOrEqual(1);
+    expect(v).toBeLessThanOrEqual(6);
+  }
+  // total includes locked values
+  expect(d.result).toEqual(d.getThrow().reduce((a, b) => a + b, 0));
+
+  // locked values persist across re-rolls
+  d.roll();
+  expect(d.getThrow()[0]).toEqual(4);
+  expect(d.getThrow()[1]).toEqual(3);
+
+  // locked values apply to each repeat
+  const r = new Die('{2}3x(2d6)').roll();
+  expect(r.results.length).toEqual(3);
+  for (const row of r.results) {
+    expect(row[1]).toEqual(2);
+  }
+
+  // more locked values than dice: extra values are unused
+  const extra = new Die('{5,5,5}1d6').roll();
+  expect(extra.getThrow()).toEqual([5]);
+
+  // toString round trip
+  expect(d.toString()).toEqual('{4,3}5d6');
+  expect(new Die(d.toString()).equals(d)).toEqual(true);
 });
 
 test('do possible ranges look reasonable?', () => {

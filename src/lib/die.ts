@@ -34,7 +34,7 @@ const MULTIPY_CHARS = '×X*⋅x';
 const DIVIDE_CHARS = '/⁄÷∕/'; // solidus, fraction slash, division slash, division sign, forward slash
 
 const DieRegExp = new RegExp(
-  `\\b((?<repeat>\\d+)[${MULTIPY_CHARS}]\\(?)?(?<rolls>\\d*)[dD](?<max>-?\\d*)(>(?<min>-?\\d+))?((?<mult>[${MULTIPY_CHARS}${DIVIDE_CHARS}]\\d+)(?<mod>[+-]\\d+)|(?<mod1>[+-]\\d+)(?<mult1>[${MULTIPY_CHARS}${DIVIDE_CHARS}]\\d+)|(?<mod2>[+-]\\d+)|(?<mult2>[${MULTIPY_CHARS}${DIVIDE_CHARS}]\\d+))?(?<flag1>[xXzZ])?(?<flag2>[xXzZ])?\\b`,
+  `(\\{(?<locked>\\d+(,\\d+)*)\\})?\\b((?<repeat>\\d+)[${MULTIPY_CHARS}]\\(?)?(?<rolls>\\d*)[dD](?<max>-?\\d*)(>(?<min>-?\\d+))?((?<mult>[${MULTIPY_CHARS}${DIVIDE_CHARS}]\\d+)(?<mod>[+-]\\d+)|(?<mod1>[+-]\\d+)(?<mult1>[${MULTIPY_CHARS}${DIVIDE_CHARS}]\\d+)|(?<mod2>[+-]\\d+)|(?<mult2>[${MULTIPY_CHARS}${DIVIDE_CHARS}]\\d+))?(?<flag1>[xXzZ])?(?<flag2>[xXzZ])?\\b`,
 );
 
 class Die {
@@ -47,6 +47,7 @@ class Die {
   zerobase: boolean;
   exclusive: boolean;
   operator: string;
+  lockedValues: number[];
 
   parsedText: string;
   result: number | null;
@@ -63,6 +64,7 @@ class Die {
     exclusive = false,
     zerobase = false,
     operator = '+',
+    lockedValues: number[] = [],
   ) {
     this.min = DEFAULT_MIN; // default minimum allowed
     this.max = max; // sides of dice
@@ -74,6 +76,7 @@ class Die {
     this.zerobase = zerobase; // zero is lowest instead of one
     this.exclusive = exclusive; // subtract 1 from highest dice number
     this.operator = operator; // is the total positive or negative (for aggregation)
+    this.lockedValues = lockedValues; // fixed values for the first dice on a roll
 
     this.result = null; // total value of last roll
     this.results = []; // [total, die 1, die 2, die 3, ...]
@@ -133,8 +136,12 @@ class Die {
     const upper = this.exclusive ? this.max : this.max + 1;
 
     for (let i = 0; i < this.dice; i++) {
-      row.push(Math.floor(Math.random() * (upper - this.min)) + this.min);
-      row[0] += row[row.length - 1];
+      const value =
+        i < this.lockedValues.length
+          ? this.lockedValues[i]
+          : Math.floor(Math.random() * (upper - this.min)) + this.min;
+      row.push(value);
+      row[0] += value;
     }
 
     row[0] = Math.ceil(row[0] * this.mult); // D&D manaul says round up?
@@ -167,6 +174,7 @@ class Die {
     exclusive?: boolean,
     zerobase?: boolean,
     operator?: string,
+    lockedValues?: number[],
   ) {
     const d = new Die(
       min || this.min,
@@ -179,6 +187,8 @@ class Die {
       zerobase || this.zerobase,
     );
     d.operator = operator !== undefined ? operator : this.operator;
+    d.lockedValues =
+      lockedValues !== undefined ? lockedValues : [...this.lockedValues];
     return d;
   }
 
@@ -191,7 +201,9 @@ class Die {
       this.mult === d.mult &&
       this.repeat === d.repeat &&
       this.exclusive === d.exclusive &&
-      this.zerobase === d.zerobase
+      this.zerobase === d.zerobase &&
+      this.lockedValues.length === d.lockedValues.length &&
+      this.lockedValues.every((v, i) => v === d.lockedValues[i])
     );
   }
 
@@ -258,6 +270,9 @@ class Die {
     if (this.exclusive) value += 'x';
     if (this.min === 0 && this.zerobase) value += 'z';
 
+    if (this.lockedValues.length > 0)
+      value = `{${this.lockedValues.join(',')}}` + value;
+
     return value;
   }
 
@@ -267,6 +282,9 @@ class Die {
     if (match) {
       //console.log(match.groups);
       this.parsedText = s;
+      this.lockedValues = match.groups?.locked
+        ? match.groups.locked.split(',').map((v) => +v)
+        : [];
       this.repeat = match.groups?.repeat
         ? +match.groups.repeat
         : DEFAULT_REPEAT;
