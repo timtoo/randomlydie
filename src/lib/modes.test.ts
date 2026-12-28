@@ -84,6 +84,26 @@ describe('ModeNormal displayMulti', () => {
     const result = normal.displayMulti(d);
     expect(result).toMatch(/\)+\+5$/);
   });
+
+  test('locked values are wrapped in curly brackets', () => {
+    const d = new Die('{4,14}6d20').roll();
+    const result = normal.displayMulti(d);
+    expect(result).toBe(
+      normal.formatValue(d.getResult()) +
+        ' ({4+14}+' +
+        d
+          .getThrow()
+          .slice(2)
+          .map((v) => normal.formatValue(v))
+          .join('+') +
+        ')',
+    );
+  });
+
+  test('all dice locked wraps the whole breakdown', () => {
+    const d = new Die('{3,5}2d6').roll();
+    expect(normal.displayMulti(d)).toBe('8 ({3+5})');
+  });
 });
 
 // ---------------------------------------------------------------------------

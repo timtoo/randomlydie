@@ -76,7 +76,8 @@ class Die {
     this.zerobase = zerobase; // zero is lowest instead of one
     this.exclusive = exclusive; // subtract 1 from highest dice number
     this.operator = operator; // is the total positive or negative (for aggregation)
-    this.lockedValues = lockedValues; // fixed values for the first dice on a roll
+    // fixed values for the first dice on a roll, stored sorted lowest to highest
+    this.lockedValues = [...lockedValues].sort((a, b) => a - b);
 
     this.result = null; // total value of last roll
     this.results = []; // [total, die 1, die 2, die 3, ...]
@@ -283,7 +284,10 @@ class Die {
       //console.log(match.groups);
       this.parsedText = s;
       this.lockedValues = match.groups?.locked
-        ? match.groups.locked.split(',').map((v) => +v)
+        ? match.groups.locked
+            .split(',')
+            .map((v) => +v)
+            .sort((a, b) => a - b)
         : [];
       this.repeat = match.groups?.repeat
         ? +match.groups.repeat

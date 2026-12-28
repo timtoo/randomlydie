@@ -144,12 +144,21 @@ class ModeBase {
   }
 
   // alternate display without total
+  // locked values (always a prefix of the throw) are wrapped in curly brackets
   _displayMultiValsOnly(die: Die): string {
     const separator = this.number_base ? '+' : MULTI_VALUE_SEPARATOR;
-    return die
+    const values = die
       .getThrow()
-      .map((s) => this.historyValue(s, die.max, die.mod))
-      .join(separator);
+      .map((s) => this.historyValue(s, die.max, die.mod));
+    const lockedCount = Math.min(die.lockedValues.length, values.length);
+    if (lockedCount > 0) {
+      values.splice(
+        0,
+        lockedCount,
+        '{' + values.slice(0, lockedCount).join(separator) + '}',
+      );
+    }
+    return values.join(separator);
   }
 }
 

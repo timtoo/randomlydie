@@ -44,9 +44,10 @@ const test_dice: { [key: string]: [Die, string, string?] } = {
   ],
   'd6>-10x': [new Die(-10, 6, 1, 0, 1, 1, true, false), '1d6>-10x', 'd>-10x'],
   'd2/2': [new Die(1, 2, 1, 0, 0.5, 1, false, false, '/'), `1d2${DIVIDE_CHARS[0]}2`],
+  // locked values are stored (and output) sorted lowest to highest
   '{4,3}5d6': [
     new Die(1, 6, 5, 0, 1, 1, false, false, '+', [4, 3]),
-    '{4,3}5d6',
+    '{3,4}5d6',
   ],
   '{6}d20': [new Die(1, 20, 1, 0, 1, 1, false, false, '+', [6]), '{6}1d20'],
   '{1,2,3}2x(3d6z)': [
@@ -151,15 +152,17 @@ test('rolling produces result data', () => {
 
 test('locked values are kept on roll', () => {
   const d = new Die('{4,3}5d6');
-  expect(d.lockedValues).toEqual([4, 3]);
+  expect(d.lockedValues).toEqual([3, 4]); // sorted lowest to highest
   expect(new Die().lockedValues).toEqual([]); // empty by default
+  expect(new Die(1, 6, 1, 0, 1, 1, false, false, '+', [9, 2, 5]).lockedValues)
+    .toEqual([2, 5, 9]); // constructor sorts too
 
   d.roll();
   expect(d.results.length).toEqual(1);
   expect(d.results[0].length).toEqual(6); // total and five die rolls
-  expect(d.getThrow()).toEqual([4, 3, ...d.getThrow().slice(2)]);
-  expect(d.getThrow()[0]).toEqual(4);
-  expect(d.getThrow()[1]).toEqual(3);
+  expect(d.getThrow()).toEqual([3, 4, ...d.getThrow().slice(2)]);
+  expect(d.getThrow()[0]).toEqual(3);
+  expect(d.getThrow()[1]).toEqual(4);
   // remaining dice are random 1-6
   for (const v of d.getThrow().slice(2)) {
     expect(v).toBeGreaterThanOrEqual(1);
@@ -170,8 +173,8 @@ test('locked values are kept on roll', () => {
 
   // locked values persist across re-rolls
   d.roll();
-  expect(d.getThrow()[0]).toEqual(4);
-  expect(d.getThrow()[1]).toEqual(3);
+  expect(d.getThrow()[0]).toEqual(3);
+  expect(d.getThrow()[1]).toEqual(4);
 
   // locked values apply to each repeat
   const r = new Die('{2}3x(2d6)').roll();
@@ -184,8 +187,8 @@ test('locked values are kept on roll', () => {
   const extra = new Die('{5,5,5}1d6').roll();
   expect(extra.getThrow()).toEqual([5]);
 
-  // toString round trip
-  expect(d.toString()).toEqual('{4,3}5d6');
+  // toString round trip (sorted)
+  expect(d.toString()).toEqual('{3,4}5d6');
   expect(new Die(d.toString()).equals(d)).toEqual(true);
 });
 

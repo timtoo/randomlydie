@@ -228,6 +228,10 @@ export default defineComponent({
     );
     const mode = ref(lastMode.value);
     const multiDice = ref<{ die: Die; mode: MODE_ID }[] | null>(null);
+    // UI lock state: displayed die position -> locked value. The dice notation
+    // only keeps the locked values (die.lockedValues, applied from the front),
+    // so positions are re-synced to the front after every roll.
+    const lockedDice = ref<Map<number, number>>(new Map());
 
     function isMultiRollActive(): boolean {
       return multiDice.value !== null && multiDice.value.length > 1;
@@ -263,7 +267,13 @@ export default defineComponent({
       if (pos === 'none') {
         return { display: 'none' };
       }
-      const base = { position: 'fixed' as const, zIndex: 1000 };
+      const base = {
+        position: 'fixed' as const,
+        zIndex: 1000,
+        display: 'flex',
+        alignItems: 'center',
+        gap: '12px',
+      };
       const maxW = 720;
       const pad = 16;
       const margin =
@@ -508,15 +518,78 @@ export default defineComponent({
       console.log('Slideshow now ', slideshow.value);
     }
 
+    // long press toggles only the pressed die; lockedValues is rebuilt from
+    // the locked positions in left-to-right order
+    function handleLockToggle(item: { index: number; repeatIndex: number }) {
+      if (!lastRoll.value || lastRoll.value.isMulti) return;
+      const locks = new Map(lockedDice.value);
+      if (locks.has(item.index)) {
+        locks.delete(item.index);
+      } else {
+        const throwValues = lastRoll.value.die.getThrow(item.repeatIndex + 1);
+        locks.set(item.index, throwValues[item.index]);
+      }
+      lockedDice.value = locks;
+      die.value.lockedValues = [...locks.values()].sort((a, b) => a - b);
+      saveModeNotation();
+    }
+
+    function isItemLocked(item: { index: number; entryIndex: number }) {
+      return (
+        !!lastRoll.value &&
+        !lastRoll.value.isMulti &&
+        item.entryIndex === 0 &&
+        lockedDice.value.has(item.index)
+      );
+    }
+
+    function allDiceLocked() {
+      return (
+        !!lastRoll.value &&
+        !isMultiRollActive() &&
+        die.value.dice > 0 &&
+        die.value.lockedValues.length >= die.value.dice
+      );
+    }
+
+    const hasLocks = computed(
+      () => !isMultiRollActive() && die.value.lockedValues.length > 0,
+    );
+
+    function unlockAll() {
+      lockedDice.value = new Map();
+      die.value.lockedValues = [];
+      saveModeNotation();
+    }
+
+    // drop locks that exceed the dice count (right-most first) or fall
+    // outside the rollable range, keeping lockedValues in sync
+    function sanitizeLocks() {
+      const d = die.value;
+      const upper = d.exclusive ? d.max - 1 : d.max;
+      const entries = [...lockedDice.value.entries()]
+        .filter(([i, v]) => i < d.dice && v >= d.min && v <= upper)
+        .sort((a, b) => a[0] - b[0])
+        .slice(0, d.dice);
+      lockedDice.value = new Map(entries);
+      d.lockedValues = entries.map(([, v]) => v).sort((a, b) => a - b);
+    }
+
     function bigButtonClick() {
+      if (allDiceLocked()) return;
       if (isMultiRollActive() && multiDice.value) {
         const entries = multiDice.value.map((e) => ({
           die: e.die.clone(),
           mode: e.mode,
         }));
         letsrollMulti(entries, rolls.value);
+        lockedDice.value = new Map();
       } else {
         die.value = letsroll(die.value, mode.value, rolls.value);
+        // the engine moved locked values to the front of the results
+        lockedDice.value = new Map(
+          die.value.lockedValues.map((v, i) => [i, v]),
+        );
       }
       lastUpdate.value = rolls.value[0].time;
       saveModeNotation();
@@ -547,6 +620,7 @@ export default defineComponent({
         return;
       }
       MODE[mode.value].configureDie(die.value, v);
+      sanitizeLocks();
       clearMultiDice();
       saveModeNotation();
       bigButtonClick();
@@ -576,6 +650,7 @@ export default defineComponent({
       die.value.dice = v[2];
       if (v.length > 3) die.value.repeat = v[3];
       if (v.length > 4) die.value.mult = v[4];
+      sanitizeLocks();
       clearMultiDice();
       saveModeNotation();
     }
@@ -678,6 +753,8 @@ export default defineComponent({
             }
           }
           mode.value = m;
+          die.value.lockedValues = [];
+          lockedDice.value = new Map();
           if (clearMulti) clearMultiDice();
           saveModeNotation();
           if (reroll) bigButtonClick();
@@ -691,6 +768,7 @@ export default defineComponent({
       die.value.zerobase = !die.value.zerobase;
       die.value.min = die.value.zerobase ? 0 : 1;
       if (die.value.max <= die.value.min) die.value.max = die.value.min + 1;
+      sanitizeLocks();
       clearMultiDice();
       saveModeNotation();
     }
@@ -698,6 +776,7 @@ export default defineComponent({
     function handleExclusiveToggle() {
       if (mode.value === MODE_ID.emoji || mode.value === MODE_ID.games) return;
       die.value.exclusive = !die.value.exclusive;
+      sanitizeLocks();
       clearMultiDice();
       saveModeNotation();
     }
@@ -868,6 +947,10 @@ export default defineComponent({
       showPrevious,
       showHistory,
       bigButtonClick,
+      handleLockToggle,
+      isItemLocked,
+      hasLocks,
+      unlockAll,
       handleQuickButton,
       matrixRainActive: true,
       handleChipClick,
@@ -934,7 +1017,9 @@ export default defineComponent({
               :combined-mod="item.combinedMod"
               :sparkle="options?.sparkleMode"
               :scale="displayScale"
+              :locked="isItemLocked(item)"
               @on-roll-display-click="bigButtonClick"
+              @on-roll-display-long-press="handleLockToggle(item)"
             ></roll-display>
           </div>
         </template>
@@ -1151,7 +1236,8 @@ export default defineComponent({
                   <b>new number(s)</b>.
                 </li>
                 <li class="q-mb-xs">
-                  Long press a random result to copy to <b>clipboard</b>.
+                  Long press a random result to <b>lock</b> its value. Locked
+                  dice keep their value on re-rolls.
                 </li>
                 <li class="q-mb-xs desktop-only">
                   Hot keys: N/n (min), X/x (max), D/d (dice), Space/Enter
@@ -1254,6 +1340,17 @@ export default defineComponent({
 
       <!-- FAB -->
       <div v-if="!console_active" :style="fabStyle">
+        <q-btn
+          v-if="hasLocks"
+          fab
+          icon="lock_open"
+          color="secondary"
+          text-color="black"
+          aria-label="Remove all locks"
+          @click="unlockAll"
+        >
+          <q-tooltip :delay="1000">Remove all locks</q-tooltip>
+        </q-btn>
         <q-btn
           fab
           :icon="

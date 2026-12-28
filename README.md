@@ -92,11 +92,11 @@ numbers, but they add semantic meaning for some uses.)
 
 Locked values can be prefixed to the notation as a comma separated list in
 curly brackets. Locked dice keep their given values on a roll instead of being
-rolled randomly. The first locked value applies to the first die, the second to
-the second die, and so on; any remaining dice are rolled as normal.
+rolled randomly. Locked values are stored sorted lowest to highest and apply
+to the first dice in the results; any remaining dice are rolled as normal.
 
-- two locked dice out of five: `{4,3}5d6` — a roll returns 4 and 3 for the
-  first two dice, followed by the values of a 3d6 roll
+- two locked dice out of five: `{4,3}5d6` — sorted to `{3,4}5d6`; a roll
+  returns 3 and 4 for the first two dice, followed by the values of a 3d6 roll
 - one locked die: `{6}d20`
 
 Other notes:

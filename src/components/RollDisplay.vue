@@ -1,7 +1,7 @@
 <script lang="ts">
 import { computed, defineComponent, ref, PropType } from 'vue';
 import { onLongPress } from '@vueuse/core';
-import { useQuasar, copyToClipboard } from 'quasar';
+import { useQuasar } from 'quasar';
 import { rollHistoryType } from 'src/lib/models';
 import { Die } from 'src/lib/die';
 import { MODE, MODE_ID } from 'src/lib/modes';
@@ -25,6 +25,7 @@ export default defineComponent({
     sparkle: { type: Boolean, default: false },
     scale: { type: Number, default: 1 },
     combinedMod: { type: Number, default: undefined },
+    locked: { type: Boolean, default: false },
   },
   components: {
     SvgDie6,
@@ -35,8 +36,8 @@ export default defineComponent({
     SvgDie30,
     SvgDie100,
   },
-  emits: ['onRollDisplayClick'],
-  setup(props) {
+  emits: ['onRollDisplayClick', 'onRollDisplayLongPress'],
+  setup(props, { emit }) {
     const $q = useQuasar();
     const btn_ref = ref<HTMLElement | null>(null);
     const inLongPress = ref(false);
@@ -145,27 +146,9 @@ export default defineComponent({
 
     function handleLongPress() {
       inLongPress.value = true;
-      if (props.roll) {
-        const data = props.roll.display;
-        copyToClipboard(data)
-          .then(() => {
-            $q.notify({
-              message: 'Copied "' + data + '" to clipboard!',
-              icon: 'announcement',
-              color: 'primary',
-              position: 'top',
-              textColor: 'background',
-            });
-          })
-          .catch(() => {
-            $q.notify({
-              message: 'Clipboard failed',
-              icon: 'warning',
-              color: 'warn',
-              position: 'top',
-              textColor: 'background',
-            });
-          });
+      // only individual dice of a single (non-multi) roll can be locked
+      if (props.roll && !props.roll.isMulti && isDie.value) {
+        emit('onRollDisplayLongPress');
       }
     }
 
@@ -214,8 +197,13 @@ export default defineComponent({
       isOperator ? 'rr-operator-display' : '',
     ]"
     :style="scaledStyle"
-    :aria-label="roll ? 'Random result: ' + displayValue : 'Tap to roll'"
+    :aria-label="
+      roll
+        ? 'Random result: ' + displayValue + (locked ? ' (locked)' : '')
+        : 'Tap to roll'
+    "
   >
+    <q-icon v-if="locked" name="lock" class="rr-lock-icon" aria-hidden="true" />
     <template
       v-if="
         effectiveMode === MODE_ID.dice &&
@@ -339,6 +327,19 @@ export default defineComponent({
   min-width: 2.6em;
   height: 2.6em;
   text-transform: none;
+  position: relative;
+}
+.rr-big-btn .q-icon.rr-lock-icon {
+  position: absolute;
+  top: 0.15em;
+  right: 0.25em;
+  font-size: 0.45em;
+  z-index: 1;
+  color: var(--rr-text);
+  background: var(--rr-paper);
+  border-radius: 50%;
+  padding: 0.08em;
+  pointer-events: none;
 }
 .rr-combined-operator {
   display: flex;
