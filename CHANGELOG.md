@@ -1,6 +1,6 @@
 # Changelog
 
-## 6.5.0 (2026-07-29) — draft
+## 6.5.0 (2026-12-28)
 
 ### Dice engine & console
 - New console parser supporting multi-dice expressions with per-die modes and operators (e.g. `2d6+1d8`, `4x(3d6+2)`).
